@@ -1,0 +1,23 @@
+# Secrets - never commit these
+.env
+client_secret.json
+token.json
+
+# Python
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Generated post previews
+output/*.html
+!output/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
