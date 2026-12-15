@@ -1,0 +1,77 @@
+name: Blogger Post (Mon/Wed/Fri)
+
+on:
+  schedule:
+    # 02:30 UTC = 08:00 IST, every Monday, Wednesday and Friday.
+    - cron: "30 2 * * 1,3,5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blogger-post
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Write Google OAuth files from secrets (optional)
+        env:
+          CLIENT_SECRET_JSON: ${{ secrets.CLIENT_SECRET_JSON }}
+          TOKEN_JSON: ${{ secrets.TOKEN_JSON }}
+        run: |
+          if [ -n "$CLIENT_SECRET_JSON" ]; then
+            printf '%s' "$CLIENT_SECRET_JSON" > client_secret.json
+          fi
+          if [ -n "$TOKEN_JSON" ]; then
+            printf '%s' "$TOKEN_JSON" > token.json
+          fi
+          chmod 600 client_secret.json token.json 2>/dev/null || true
+
+      - name: Publish this run's post
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          BLOG_ID: ${{ secrets.BLOG_ID }}
+          NICHE: ${{ secrets.NICHE }}
+          PORTFOLIO_URL: ${{ secrets.PORTFOLIO_URL }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GOOGLE_CX: ${{ secrets.GOOGLE_CX }}
+        run: python main.py
+
+      - name: Commit topic and portfolio state
+        run: |
+          if git diff --quiet -- used_topics.json portfolio_state.json; then
+            echo "No state changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add used_topics.json
+          if [ -f portfolio_state.json ]; then
+            git add portfolio_state.json
+          fi
+          git commit -m "chore: record published topic and portfolio state"
+          git push

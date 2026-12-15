@@ -91,6 +91,24 @@ def _read_token() -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _token_from_env() -> dict | None:
+    """Build token data from .env when token.json is not available."""
+    if not (
+        config.GOOGLE_CLIENT_ID
+        and config.GOOGLE_CLIENT_SECRET
+        and config.GOOGLE_REFRESH_TOKEN
+    ):
+        return None
+    return {
+        "token": "",
+        "refresh_token": config.GOOGLE_REFRESH_TOKEN,
+        "client_id": config.GOOGLE_CLIENT_ID,
+        "client_secret": config.GOOGLE_CLIENT_SECRET,
+        "token_uri": TOKEN_URL,
+        "scopes": [SCOPE],
+    }
+
+
 def _token_is_valid(token_data: dict | None) -> bool:
     if not token_data or not token_data.get("token"):
         return False
@@ -294,9 +312,14 @@ def _refresh_token(token_data: dict) -> dict:
     return token_data
 
 
+def get_access_token() -> str:
+    """Public helper for refreshing the Google login from a terminal."""
+    return _get_access_token()
+
+
 def _get_access_token() -> str:
     """Return a usable access token, logging in or refreshing when needed."""
-    token_data = _read_token()
+    token_data = _read_token() or _token_from_env()
     if _token_is_valid(token_data):
         return token_data["token"]
 
@@ -394,7 +417,7 @@ def publish_post(title: str, html: str, labels: list[str], draft: bool = False) 
 
         if response.status_code == 401 and not refreshed_once:
             logging.warning("Google rejected the access token. Refreshing it once...")
-            token_data = _read_token()
+            token_data = _read_token() or _token_from_env()
             if token_data and token_data.get("refresh_token"):
                 access_token = _refresh_token(token_data)["token"]
             elif os.getenv("CI"):

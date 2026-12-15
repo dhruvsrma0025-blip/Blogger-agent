@@ -1,8 +1,9 @@
 # Blogger Agent
 
-A small Python project that publishes one fresh blog post per day to your
-Blogger blog. It is built for an Indian audience and writes in **Hinglish**
-(Hindi words in Roman/English letters, mixed with English).
+A small Python project that publishes a fresh blog post three times a week
+(Monday, Wednesday and Friday at 8:00 AM IST) to your Blogger blog. It is
+built for an Indian audience and writes in **Hinglish** (Hindi words in
+Roman/English letters, mixed with English).
 
 What one run does:
 
@@ -11,9 +12,11 @@ What one run does:
    jobs, internships, exams or education.
 3. Asks Groq to write an original 700-1000 word Hinglish post.
 4. Adds a relevant landscape image from Pixabay.
-5. Publishes to Blogger, or saves a local HTML preview with `--dry-run`.
+5. Adds your portfolio link to every alternate post.
+6. Publishes to Blogger, or saves a local HTML preview with `--dry-run`.
 
-It runs locally first and is ready for a daily GitHub Actions workflow.
+It runs locally first and is ready for a three-times-a-week GitHub Actions
+workflow (Monday, Wednesday and Friday).
 
 ---
 
@@ -27,13 +30,15 @@ Blogger Agent/
   blog_writer.py          # Groq Hinglish blog generation and validation
   image_fetcher.py        # Pixabay image search
   blogger_publisher.py    # Google OAuth + Blogger API v3
+  portfolio.py            # adds the portfolio link to alternate posts
   used_topics.json        # topic history (auto-created if missing)
+  portfolio_state.json    # yes/no state for the portfolio link
   output/                 # generated HTML previews
   requirements.txt
   .env.example
   .gitignore
   README.md
-  .github/workflows/daily.yml
+  .github/workflows/blogger-post.yml
 ```
 
 ---
@@ -72,10 +77,11 @@ Example:
 
 ```dotenv
 GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_MODEL=openai/gpt-oss-120b
 PIXABAY_API_KEY=your_pixabay_api_key
 BLOG_ID=1234567890123456789
 NICHE=AI tools, technology news and student career tips for Indian students
+PORTFOLIO_URL=https://portfolio-dhruvsrma0025-8249.vercel.app/
 GOOGLE_API_KEY=
 GOOGLE_CX=
 ```
@@ -169,6 +175,7 @@ On success, the final post URL is printed in the terminal.
 | `python main.py` | Publish a public post |
 | `python main.py --draft` | Publish as a Blogger draft |
 | `python main.py --dry-run` | Save HTML only; no Blogger request |
+| `python main.py --auth-only` | Refresh the Google token only; no post |
 | `python main.py --dry-run --draft` | Dry run wins; nothing is published |
 
 ---
@@ -219,12 +226,37 @@ a new list.
 A topic is saved only after Blogger accepts the post or draft. Failed publishes
 do not use up a topic.
 
+`portfolio_state.json` works the same way for the portfolio link: it stores
+whether the next post should include the link, and it is flipped only after
+Blogger accepts a post.
+
 ---
 
-## 8. GitHub Actions (daily automation)
+## 8. Portfolio link in alternate posts
 
-The ready-to-use workflow is at `.github/workflows/daily.yml`. It runs daily at
-**03:30 UTC (09:00 IST)** and can also be started manually from the Actions tab.
+`PORTFOLIO_URL` in `.env` (default in `config.py`) is added as a small footer
+link to one published post, skipped in the next, then added again, and so on.
+
+`portfolio_state.json` stores whether the next post should include the link:
+
+```json
+{
+  "include_in_next_post": true
+}
+```
+
+The state flips only after Blogger accepts the post, so a failed publish does
+not break the pattern. Commit `portfolio_state.json` together with
+`used_topics.json` if you publish from GitHub Actions (the included workflow
+does this automatically). Delete the file to restart with the link enabled.
+
+---
+
+## 9. GitHub Actions (Mon/Wed/Fri automation)
+
+The ready-to-use workflow is at `.github/workflows/blogger-post.yml`. It runs every
+**Monday, Wednesday and Friday at 02:30 UTC (08:00 IST)** and can also be
+started manually from the Actions tab.
 
 ### Push the project to GitHub
 
@@ -249,43 +281,47 @@ Add:
 | Secret | Value |
 | --- | --- |
 | `GROQ_API_KEY` | Your Groq key |
-| `GROQ_MODEL` | Example: `llama-3.3-70b-versatile` (optional) |
+| `GROQ_MODEL` | Example: `openai/gpt-oss-120b` (optional) |
 | `PIXABAY_API_KEY` | Your Pixabay key |
 | `BLOG_ID` | Your Blogger blog ID |
 | `NICHE` | Your niche description (optional; defaults in `config.py`) |
-| `CLIENT_SECRET_JSON` | The entire contents of `client_secret.json` |
-| `TOKEN_JSON` | The entire contents of `token.json` (created by your first local login) |
+| `PORTFOLIO_URL` | Your portfolio link (optional; defaults in `config.py`) |
+| `GOOGLE_CLIENT_ID` | OAuth client ID from your Desktop app |
+| `GOOGLE_CLIENT_SECRET` | OAuth client secret from your Desktop app |
+| `GOOGLE_REFRESH_TOKEN` | Refresh token (created by your first local login) |
+| `CLIENT_SECRET_JSON` | Optional; entire contents of `client_secret.json` |
+| `TOKEN_JSON` | Optional; entire contents of `token.json` |
 | `GOOGLE_API_KEY` | Optional |
 | `GOOGLE_CX` | Optional |
 
-The workflow writes `client_secret.json` and `token.json` from the two JSON
-secrets, runs `python main.py`, and commits the updated `used_topics.json` back
-to the repository.
+The workflow runs `python main.py` and commits the updated `used_topics.json`
+and `portfolio_state.json` back to the repository. Use either the three
+`GOOGLE_*` secrets or the two JSON secrets for login; you do not need both.
 
 ### Manual test
 
 1. Push the workflow file.
 2. Open the **Actions** tab.
-3. Select **Daily Blogger Post**.
+3. Select **Blogger Post (Mon/Wed/Fri)**.
 4. Click **Run workflow**.
 
-If the login token stops working later, run the project locally again with
-`python main.py --draft`, then replace the `TOKEN_JSON` secret with the new
-`token.json` contents.
+If the login token stops working later, run `python main.py --auth-only` locally,
+then update the `GOOGLE_REFRESH_TOKEN` (or `TOKEN_JSON`) secret with the new
+value. No draft or post is created by this command.
 
 **Note:** GitHub scheduled workflows can be delayed by GitHub. The time is a
 target, not a guarantee. Branch protection rules can also block the final commit
-of `used_topics.json`.
+of `used_topics.json` and `portfolio_state.json`.
 
 ---
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
 | `GROQ_API_KEY is missing` | Fill it in `.env` |
-| `client_secret.json was not found` | Download the Desktop OAuth client JSON and rename it |
-| `invalid_grant` or token errors | Delete `token.json`, run `python main.py --draft` again, and update `TOKEN_JSON` if using Actions |
+| `client_secret.json was not found` | Download the Desktop OAuth client JSON and rename it, or set the three `GOOGLE_*` values in `.env` |
+| `invalid_grant` or token errors | Run `python main.py --auth-only` again, then update `GOOGLE_REFRESH_TOKEN` (or `TOKEN_JSON`) if using Actions |
 | Blogger 403 | Enable Blogger API, add your account as an OAuth test user, and check that it can edit the blog |
 | Blogger 404 | Check `BLOG_ID` |
 | Groq 401 | Check the key |
@@ -297,7 +333,7 @@ of `used_topics.json`.
 
 ---
 
-## 10. Security notes
+## 11. Security notes
 
 - Never commit `.env`, `client_secret.json`, or `token.json`.
 - Never paste real keys into chat, screenshots, issues, or commits.
@@ -307,7 +343,7 @@ of `used_topics.json`.
 
 ---
 
-## 11. How one run works
+## 12. How one run works
 
 ```text
 main.py
@@ -318,7 +354,9 @@ main.py
        -> Groq topic idea only if all searches fail
   -> blog_writer.write_blog()
   -> image_fetcher.fetch_image()
+  -> portfolio.should_include() / portfolio.build_html()
   -> save output/YYYY-MM-DD-slug.html
   -> blogger_publisher.publish_post()   (unless --dry-run)
   -> topic_finder.save_used_topic()
+  -> portfolio.mark_published()
 ```

@@ -45,6 +45,18 @@ class BlogWriterError(RuntimeError):
     """Raised when Groq cannot produce a usable blog post."""
 
 
+def _rate_limit_wait(response: requests.Response, default: float = 60.0) -> float:
+    """Respect the wait time Groq suggests after a 429 rate-limit error."""
+    match = re.search(
+        r"try again in ([0-9.]+)\s*s",
+        response.text or "",
+        re.IGNORECASE,
+    )
+    if match:
+        return min(float(match.group(1)) + 1.0, 90.0)
+    return default
+
+
 def _post_groq(messages: list[dict], temperature: float = 0.75, max_tokens: int = 5000) -> str:
     """Call Groq with retries for network errors and temporary server errors."""
     if not config.GROQ_API_KEY:
@@ -56,6 +68,10 @@ def _post_groq(messages: list[dict], temperature: float = 0.75, max_tokens: int 
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    # GPT-OSS models spend a lot of tokens on hidden reasoning. Keep it low so
+    # the JSON blog post itself fits inside the output budget.
+    if config.GROQ_MODEL.startswith("openai/gpt-oss"):
+        payload["reasoning_effort"] = "low"
     headers = {
         "Authorization": f"Bearer {config.GROQ_API_KEY}",
         "Content-Type": "application/json",
@@ -63,6 +79,7 @@ def _post_groq(messages: list[dict], temperature: float = 0.75, max_tokens: int 
 
     last_error = None
     for attempt in range(1, config.MAX_RETRIES + 1):
+        retry_wait = None
         try:
             response = requests.post(
                 GROQ_URL,
@@ -81,6 +98,8 @@ def _post_groq(messages: list[dict], temperature: float = 0.75, max_tokens: int 
                 last_error = BlogWriterError(
                     f"Groq temporary error {response.status_code}: {response.text[:200]}"
                 )
+                if response.status_code == 429:
+                    retry_wait = _rate_limit_wait(response)
             elif response.status_code >= 400:
                 raise BlogWriterError(
                     f"Groq API error {response.status_code}: {response.text[:300]}"
@@ -97,7 +116,7 @@ def _post_groq(messages: list[dict], temperature: float = 0.75, max_tokens: int 
                     last_error = BlogWriterError("Groq returned an empty response.")
 
         if attempt < config.MAX_RETRIES:
-            wait = config.RETRY_BACKOFF_SECONDS * (2 ** (attempt - 1))
+            wait = retry_wait or config.RETRY_BACKOFF_SECONDS * (2 ** (attempt - 1))
             logging.warning(
                 "Groq request failed (%s). Retry %d/%d in %.1fs...",
                 last_error,
@@ -297,7 +316,8 @@ Structure:
 - Include one H2 section for a short FAQ with 2-3 questions.
   Use <p><strong>Question?</strong></p><p>Answer...</p> for the FAQ.
 - Finish with a conclusion and a friendly call to action.
-- 700-1000 words in total.
+- Aim for 850-950 words in total. Never go below 800 or above 1000.
+  Count the words in the html before returning.
 - 3-5 short labels/tags, each 1-3 words.
 - One English image search keyword (2-5 words) for Pixabay.
 - Meta description in Hinglish, around 140-160 characters.
@@ -347,7 +367,8 @@ Return JSON exactly in this shape:
                     + "; ".join(issues)
                     + ". Fix every issue. Return ONLY the corrected JSON object with "
                     "no markdown fences. Use Roman-script Hinglish only (no Devanagari). "
-                    "Keep 700-1000 words and 4-6 H2 sections, including the FAQ."
+                    "Keep 850-950 words (never below 800 or above 1000) and 4-6 H2 "
+                    "sections, including the FAQ. Count the words before returning."
                 ),
             }
         )

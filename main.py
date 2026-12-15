@@ -3,6 +3,7 @@ Blogger Agent entry point.
 
 Examples:
     python main.py --dry-run
+    python main.py --auth-only
     python main.py --draft
     python main.py
 """
@@ -25,6 +26,7 @@ import blog_writer
 import blogger_publisher
 import config
 import image_fetcher
+import portfolio
 import topic_finder
 
 
@@ -51,6 +53,11 @@ def parse_args() -> argparse.Namespace:
         "--draft",
         action="store_true",
         help="Publish to Blogger as a draft instead of a public post.",
+    )
+    parser.add_argument(
+        "--auth-only",
+        action="store_true",
+        help="Only refresh the Google login token and exit. No post is created.",
     )
     return parser.parse_args()
 
@@ -89,6 +96,13 @@ def save_preview(post: dict, body_html: str) -> str:
 
 def run(args: argparse.Namespace) -> None:
     config.validate(require_blogger=not args.dry_run)
+
+    if args.auth_only:
+        logging.info("Refreshing the Google login token...")
+        blogger_publisher.get_access_token()
+        logging.info("Google OAuth token is ready. No post was created.")
+        return
+
     config.ensure_output_dir()
 
     logging.info(
@@ -111,6 +125,13 @@ def run(args: argparse.Namespace) -> None:
     image_html = image_fetcher.build_image_html(image) if image else ""
     body_html = (image_html + "\n" + post["html"]).strip()
 
+    # The portfolio link goes into every alternate post.
+    if portfolio.should_include():
+        body_html = (body_html + "\n" + portfolio.build_html()).strip()
+        logging.info("Portfolio link included in this post.")
+    else:
+        logging.info("Portfolio link skipped for this post.")
+
     preview_path = save_preview(post, body_html)
     logging.info("Saved HTML preview: %s", preview_path)
 
@@ -128,6 +149,7 @@ def run(args: argparse.Namespace) -> None:
 
     # Only save the topic after Blogger accepted the post or draft.
     topic_finder.save_used_topic(topic)
+    portfolio.mark_published()
 
     if post_url:
         print(f"Post URL: {post_url}")

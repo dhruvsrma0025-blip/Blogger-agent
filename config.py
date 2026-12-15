@@ -28,7 +28,7 @@ def _get(name: str, default: str = "") -> str:
 
 # --- Main settings -----------------------------------------------------------
 GROQ_API_KEY = _get("GROQ_API_KEY")
-GROQ_MODEL = _get("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_MODEL = _get("GROQ_MODEL", "openai/gpt-oss-120b")
 PIXABAY_API_KEY = _get("PIXABAY_API_KEY")
 BLOG_ID = _get("BLOG_ID")
 NICHE = _get(
@@ -36,13 +36,26 @@ NICHE = _get(
     "AI tools, technology news and student career tips for Indian students",
 )
 
+# Portfolio link. It is added to every alternate published post.
+PORTFOLIO_URL = _get(
+    "PORTFOLIO_URL",
+    "https://portfolio-dhruvsrma0025-8249.vercel.app/",
+)
+
 # --- Optional Google Custom Search settings ---------------------------------
 GOOGLE_API_KEY = _get("GOOGLE_API_KEY")
 GOOGLE_CX = _get("GOOGLE_CX")
 
+# --- Optional OAuth credentials from .env ------------------------------------
+# Used when client_secret.json and token.json are not present (for example in
+# GitHub Actions). All three values must be set together.
+GOOGLE_CLIENT_ID = _get("GOOGLE_CLIENT_ID")
+GOOGLE_CLIENT_SECRET = _get("GOOGLE_CLIENT_SECRET")
+GOOGLE_REFRESH_TOKEN = _get("GOOGLE_REFRESH_TOKEN")
+
 # --- Topic discovery settings (edit these freely) ---------------------------
 # Country code for Google Trends. India = "IN".
-TRENDING_GEO = "IN"
+TRENDING_GEO = _get("TREND_REGION", "IN")
 
 # A trending headline is used only if it contains at least one of these
 # words/phrases. English and Hindi (Devanagari) are both supported.
@@ -93,6 +106,7 @@ MAX_TOPIC_SEARCHES = 2
 # --- Files and folders -------------------------------------------------------
 OUTPUT_DIR = BASE_DIR / "output"
 USED_TOPICS_FILE = BASE_DIR / "used_topics.json"
+PORTFOLIO_STATE_FILE = BASE_DIR / "portfolio_state.json"
 CLIENT_SECRET_FILE = BASE_DIR / "client_secret.json"
 TOKEN_FILE = BASE_DIR / "token.json"
 
@@ -125,10 +139,14 @@ def validate(require_blogger: bool = True) -> None:
     if require_blogger:
         if not BLOG_ID:
             problems.append("BLOG_ID is missing in .env")
-        if not TOKEN_FILE.exists() and not CLIENT_SECRET_FILE.exists():
+        has_env_login = bool(
+            GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN
+        )
+        if not TOKEN_FILE.exists() and not CLIENT_SECRET_FILE.exists() and not has_env_login:
             problems.append(
                 "Google OAuth is not set up. Add client_secret.json "
-                "(or token.json after the first login)."
+                "(or token.json after the first login), or set "
+                "GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN in .env."
             )
 
     if problems:
