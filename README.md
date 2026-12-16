@@ -343,6 +343,9 @@ and `last_published.json`.
 | No image | Check `PIXABAY_API_KEY` or try a different keyword; publishing continues without an image |
 | No matching trending topic | The app automatically tries Google News searches, then Groq |
 | Bad JSON from the AI | The code retries automatically; run again if all attempts fail |
+| Scheduled post did not run | GitHub cron can be delayed or dropped; backups run at 09:30 and 11:00 IST, and you can start it anytime from **Actions > Run workflow** |
+| A second run posts nothing | It is working: `last_published.json` / the Blogger check skipped a duplicate post for the same IST day |
+| Want another post on the same day | Delete `last_published.json` locally, or trigger a run on a day with no live post |
 | PowerShell activation blocked | Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` |
 
 ---
