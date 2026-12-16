@@ -27,6 +27,7 @@ import blogger_publisher
 import config
 import image_fetcher
 import portfolio
+import publish_state
 import topic_finder
 
 
@@ -94,6 +95,19 @@ def save_preview(post: dict, body_html: str) -> str:
     return str(path)
 
 
+def already_published_today() -> bool:
+    """Keep backup scheduled runs from publishing a second post on the same day."""
+    if publish_state.is_marked_today():
+        return True
+
+    # The state file can be missing or stale (for example a previous run
+    # published the post but failed before saving state). Ask Blogger directly.
+    if blogger_publisher.has_live_post_today_ist():
+        publish_state.mark_published_today()
+        return True
+    return False
+
+
 def run(args: argparse.Namespace) -> None:
     config.validate(require_blogger=not args.dry_run)
 
@@ -101,6 +115,13 @@ def run(args: argparse.Namespace) -> None:
         logging.info("Refreshing the Google login token...")
         blogger_publisher.get_access_token()
         logging.info("Google OAuth token is ready. No post was created.")
+        return
+
+    if not args.dry_run and not args.draft and already_published_today():
+        logging.info(
+            "Today's blog is already live (%s IST). Skipping duplicate run.",
+            publish_state.today_ist(),
+        )
         return
 
     config.ensure_output_dir()
@@ -146,6 +167,10 @@ def run(args: argparse.Namespace) -> None:
         labels=post["labels"],
         draft=args.draft,
     )
+
+    # Mark the day right away so no later scheduled run publishes a duplicate.
+    if not args.draft:
+        publish_state.mark_published_today()
 
     # Only save the topic after Blogger accepted the post or draft.
     topic_finder.save_used_topic(topic)

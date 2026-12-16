@@ -365,6 +365,67 @@ def _api_error(response: requests.Response) -> str:
     return f"Blogger API error ({status}): {message or response.text[:300]}"
 
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _date_in_ist(value: str | None):
+    """Convert a Blogger RFC3339 timestamp into an IST calendar date."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(IST).date()
+
+
+def has_live_post_today_ist() -> bool:
+    """
+    Return True if Blogger already has a live post published today (IST).
+
+    OAuth errors are raised so a broken login is reported clearly. Network or
+    API problems return False so the normal publish flow can still be tried.
+    """
+    if not config.BLOG_ID:
+        return False
+
+    access_token = _get_access_token()
+    try:
+        response = requests.get(
+            f"{BLOGGER_API}/blogs/{config.BLOG_ID}/posts",
+            params={
+                "status": "live",
+                "maxResults": 10,
+                "fetchBodies": "false",
+                "fetchImages": "false",
+            },
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=config.REQUEST_TIMEOUT,
+        )
+    except requests.RequestException as exc:
+        logging.warning("Could not check today's published posts: %s", exc)
+        return False
+
+    if response.status_code >= 400:
+        logging.warning(
+            "Could not check today's published posts: %s", _api_error(response)
+        )
+        return False
+
+    try:
+        items = response.json().get("items", [])
+    except (ValueError, AttributeError):
+        return False
+
+    today = datetime.now(IST).date()
+    for item in items:
+        if _date_in_ist(item.get("published")) == today:
+            return True
+    return False
+
+
 def _publish_request(access_token: str, title: str, html: str, labels: list[str], draft: bool):
     url = f"{BLOGGER_API}/blogs/{config.BLOG_ID}/posts"
     params = {"isDraft": "true"} if draft else {}

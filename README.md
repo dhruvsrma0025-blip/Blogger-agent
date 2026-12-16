@@ -31,8 +31,10 @@ Blogger Agent/
   image_fetcher.py        # Pixabay image search
   blogger_publisher.py    # Google OAuth + Blogger API v3
   portfolio.py            # adds the portfolio link to alternate posts
+  publish_state.py        # remembers which IST day already got its post
   used_topics.json        # topic history (auto-created if missing)
   portfolio_state.json    # yes/no state for the portfolio link
+  last_published.json     # IST date of the last public post (skips duplicate runs)
   output/                 # generated HTML previews
   requirements.txt
   .env.example
@@ -254,9 +256,18 @@ does this automatically). Delete the file to restart with the link enabled.
 
 ## 9. GitHub Actions (Mon/Wed/Fri automation)
 
-The ready-to-use workflow is at `.github/workflows/blogger-post.yml`. It runs every
-**Monday, Wednesday and Friday at 02:30 UTC (08:00 IST)** and can also be
-started manually from the Actions tab.
+The ready-to-use workflow is at `.github/workflows/blogger-post.yml`. Its main
+run is every **Monday, Wednesday and Friday at 02:30 UTC (08:00 IST)** and it
+can also be started manually from the Actions tab.
+
+GitHub scheduled runs are best-effort and can be delayed or dropped, so the
+same workflow also has two backup slots on those days: **09:30 IST** and
+**11:00 IST**. To keep that safe, `last_published.json` stores the IST date of
+the last public post, and the script also checks Blogger for a live post from
+today. If today's post is already live, backup runs exit immediately without
+publishing a duplicate. The publish step also retries once on temporary
+failures. The workflow commits `last_published.json` together with
+`used_topics.json` and `portfolio_state.json` after every successful run.
 
 ### Push the project to GitHub
 
@@ -294,9 +305,10 @@ Add:
 | `GOOGLE_API_KEY` | Optional |
 | `GOOGLE_CX` | Optional |
 
-The workflow runs `python main.py` and commits the updated `used_topics.json`
-and `portfolio_state.json` back to the repository. Use either the three
-`GOOGLE_*` secrets or the two JSON secrets for login; you do not need both.
+The workflow runs `python main.py` and commits the updated `used_topics.json`,
+`portfolio_state.json` and `last_published.json` back to the repository. Use
+either the three `GOOGLE_*` secrets or the two JSON secrets for login; you do
+not need both.
 
 ### Manual test
 
@@ -310,8 +322,10 @@ then update the `GOOGLE_REFRESH_TOKEN` (or `TOKEN_JSON`) secret with the new
 value. No draft or post is created by this command.
 
 **Note:** GitHub scheduled workflows can be delayed by GitHub. The time is a
-target, not a guarantee. Branch protection rules can also block the final commit
-of `used_topics.json` and `portfolio_state.json`.
+target, not a guarantee. That is why the workflow has 08:00, 09:30 and 11:00 IST
+slots and skips the day once a live post already exists. Branch protection rules
+can also block the final commit of `used_topics.json`, `portfolio_state.json`
+and `last_published.json`.
 
 ---
 
@@ -347,6 +361,7 @@ of `used_topics.json` and `portfolio_state.json`.
 
 ```text
 main.py
+  -> publish_state / Blogger check: skip if today's post is already live
   -> topic_finder.find_topic()
        -> Google Trends + Google News India feeds
        -> niche keyword filter + used topics check
@@ -357,6 +372,7 @@ main.py
   -> portfolio.should_include() / portfolio.build_html()
   -> save output/YYYY-MM-DD-slug.html
   -> blogger_publisher.publish_post()   (unless --dry-run)
+  -> publish_state.mark_published_today()   (public posts only)
   -> topic_finder.save_used_topic()
   -> portfolio.mark_published()
 ```

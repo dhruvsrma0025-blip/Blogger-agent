@@ -107,6 +107,7 @@ MAX_TOPIC_SEARCHES = 2
 OUTPUT_DIR = BASE_DIR / "output"
 USED_TOPICS_FILE = BASE_DIR / "used_topics.json"
 PORTFOLIO_STATE_FILE = BASE_DIR / "portfolio_state.json"
+LAST_PUBLISHED_FILE = BASE_DIR / "last_published.json"
 CLIENT_SECRET_FILE = BASE_DIR / "client_secret.json"
 TOKEN_FILE = BASE_DIR / "token.json"
 
