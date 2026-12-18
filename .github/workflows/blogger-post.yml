@@ -3,12 +3,18 @@ name: Blogger Post (Mon/Wed/Fri)
 on:
   schedule:
     # Primary: 02:30 UTC = 08:00 IST, every Monday, Wednesday and Friday.
-    - cron: "30 2 * * 1,3,5"
-    # Backups: GitHub sometimes delays or drops scheduled runs, so try again
-    # later in the morning. main.py skips the run if today's post is already
-    # live, so these extra runs never create a duplicate post.
-    - cron: "0 4 * * 1,3,5"    # 09:30 IST
-    - cron: "30 5 * * 1,3,5"   # 11:00 IST
+    - cron: "30 2 * * 1,3,5"   # 08:00 IST
+    # Backups: GitHub's scheduler is best-effort and can delay or drop runs,
+    # especially at the top of the hour. These retry every 30 minutes at
+    # off-peak minutes (xx:20 / xx:50 IST). main.py skips the run if today's
+    # post is already live, so extra runs never create a duplicate post.
+    - cron: "50 2 * * 1,3,5"   # 08:20 IST
+    - cron: "20 3 * * 1,3,5"   # 08:50 IST
+    - cron: "50 3 * * 1,3,5"   # 09:20 IST
+    - cron: "20 4 * * 1,3,5"   # 09:50 IST
+    - cron: "50 4 * * 1,3,5"   # 10:20 IST
+    - cron: "20 5 * * 1,3,5"   # 10:50 IST
+    - cron: "50 5 * * 1,3,5"   # 11:20 IST
   workflow_dispatch:
 
 permissions:

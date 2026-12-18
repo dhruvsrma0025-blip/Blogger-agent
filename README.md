@@ -270,14 +270,35 @@ The ready-to-use workflow is at `.github/workflows/blogger-post.yml`. Its main
 run is every **Monday, Wednesday and Friday at 02:30 UTC (08:00 IST)** and it
 can also be started manually from the Actions tab.
 
-GitHub scheduled runs are best-effort and can be delayed or dropped, so the
-same workflow also has two backup slots on those days: **09:30 IST** and
-**11:00 IST**. To keep that safe, `last_published.json` stores the IST date of
-the last public post, and the script also checks Blogger for a live post from
-today. If today's post is already live, backup runs exit immediately without
-publishing a duplicate. The publish step also retries once on temporary
-failures. The workflow commits `last_published.json` together with
+GitHub scheduled runs are best-effort and can be delayed by hours or dropped,
+especially at busy times. So the workflow has one primary slot at **08:00 IST**
+and backup slots every 30 minutes at off-peak minutes: **08:20, 08:50, 09:20,
+09:50, 10:20, 10:50 and 11:20 IST**. To keep that safe, `last_published.json`
+stores the IST date of the last public post, and the script also checks Blogger
+for a live post from today. If today's post is already live, backup runs exit
+immediately without publishing a duplicate. The publish step also retries once
+on temporary failures. The workflow commits `last_published.json` together with
 `used_topics.json` and `portfolio_state.json` after every successful run.
+
+### On-time trigger (recommended)
+
+GitHub's own cron can still run late, so for a post at exactly 08:00 IST use an
+external trigger that starts the workflow with `workflow_dispatch`:
+
+- **This PC (Windows):** the Task Scheduler task `Blogger Agent - Trigger 8AM
+  Post` runs `trigger_workflow.ps1` every Mon/Wed/Fri at 08:00 and 08:30 IST
+  (and catches up after a missed start if the PC was off). It calls
+  `gh workflow run blogger-post.yml -R dhruvsrma0025-blip/Blogger-agent --ref main`.
+- **Works even when the PC is off:** create a free account at
+  <https://cron-job.org>, create a fine-grained GitHub token (repo
+  `Blogger-agent` only, permission **Actions: Read and write**), and add a cron
+  job (Mon/Wed/Fri 08:00, timezone Asia/Kolkata):
+  - URL: `https://api.github.com/repos/dhruvsrma0025-blip/Blogger-agent/actions/workflows/blogger-post.yml/dispatches`
+  - Method: `POST`
+  - Headers: `Authorization: Bearer <fine-grained-token>`, `Accept: application/vnd.github+json`, `Content-Type: application/json`
+  - Body: `{"ref":"main"}`
+
+Extra triggers are safe: `main.py` skips the run if today's post is already live.
 
 ### Push the project to GitHub
 
@@ -332,11 +353,12 @@ If the login token stops working later, run `python main.py --auth-only` locally
 then update the `GOOGLE_REFRESH_TOKEN` (or `TOKEN_JSON`) secret with the new
 value. No draft or post is created by this command.
 
-**Note:** GitHub scheduled workflows can be delayed by GitHub. The time is a
-target, not a guarantee. That is why the workflow has 08:00, 09:30 and 11:00 IST
-slots and skips the day once a live post already exists. Branch protection rules
-can also block the final commit of `used_topics.json`, `portfolio_state.json`
-and `last_published.json`.
+**Note:** GitHub scheduled workflows can be delayed by GitHub (sometimes by
+hours on busy days). The time is a target, not a guarantee. That is why the
+workflow has backup slots through 11:20 IST, why the external trigger above is
+recommended for exact 08:00 IST posting, and why runs skip the day once a live
+post already exists. Branch protection rules can also block the final commit of
+`used_topics.json`, `portfolio_state.json` and `last_published.json`.
 
 ---
 
@@ -355,7 +377,7 @@ and `last_published.json`.
 | Images not visible on Blogger | Old posts used expiring `pixabay.com/get/` links. New posts use permanent `cdn.pixabay.com` / `images.unsplash.com` links after the image fix |
 | No matching trending topic | The app automatically tries Google News searches, then Groq |
 | Bad JSON from the AI | The code retries automatically; run again if all attempts fail |
-| Scheduled post did not run | GitHub cron can be delayed or dropped; backups run at 09:30 and 11:00 IST, and you can start it anytime from **Actions > Run workflow** |
+| Scheduled post did not run | GitHub cron can be delayed by hours or dropped; backups run every 30 min from 08:20 to 11:20 IST. For exact 08:00 IST use the Task Scheduler task or the cron-job.org trigger (see section 9), or start it from **Actions > Run workflow** |
 | A second run posts nothing | It is working: `last_published.json` / the Blogger check skipped a duplicate post for the same IST day |
 | Want another post on the same day | Delete `last_published.json` locally, or trigger a run on a day with no live post |
 | PowerShell activation blocked | Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` |
