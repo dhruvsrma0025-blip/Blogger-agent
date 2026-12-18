@@ -30,6 +30,7 @@ def _get(name: str, default: str = "") -> str:
 GROQ_API_KEY = _get("GROQ_API_KEY")
 GROQ_MODEL = _get("GROQ_MODEL", "openai/gpt-oss-120b")
 PIXABAY_API_KEY = _get("PIXABAY_API_KEY")
+UNSPLASH_ACCESS_KEY = _get("UNSPLASH_ACCESS_KEY")
 BLOG_ID = _get("BLOG_ID")
 NICHE = _get(
     "NICHE",

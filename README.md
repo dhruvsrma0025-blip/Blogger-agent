@@ -11,7 +11,8 @@ What one run does:
 2. Keeps only headlines related to AI tools, technology, gadgets, apps, coding,
    jobs, internships, exams or education.
 3. Asks Groq to write an original 700-1000 word Hinglish post.
-4. Adds a relevant landscape image from Pixabay.
+4. Adds a relevant landscape image from Pixabay (permanent `cdn.pixabay.com`
+   link), with Unsplash as a fallback when `UNSPLASH_ACCESS_KEY` is set.
 5. Adds your portfolio link to every alternate post.
 6. Publishes to Blogger, or saves a local HTML preview with `--dry-run`.
 
@@ -132,6 +133,15 @@ packages.
 - **Pixabay** (recommended): create a key at <https://pixabay.com/api/docs/>
   and put it in `PIXABAY_API_KEY`. If it is empty, posts are still generated,
   just without an image.
+- **Unsplash** (optional fallback): create an access key at
+  <https://unsplash.com/developers> and put it in `UNSPLASH_ACCESS_KEY`. It is
+  used only when Pixabay finds no image.
+
+> **Note on images:** Pixabay's API returns temporary signed links
+> (`pixabay.com/get/...`) that expire after a while and then show as broken
+> images on Blogger. `image_fetcher.py` avoids those and uses permanent CDN
+> links (`cdn.pixabay.com/...` or `images.unsplash.com/...`) instead, plus
+> inline styles so the photo fits the post width on any Blogger theme.
 - **Google Custom Search** (optional): set `GOOGLE_API_KEY` and `GOOGLE_CX`.
   If both are empty, the project uses Google Trends RSS and Google News RSS
   instead.
@@ -294,6 +304,7 @@ Add:
 | `GROQ_API_KEY` | Your Groq key |
 | `GROQ_MODEL` | Example: `openai/gpt-oss-120b` (optional) |
 | `PIXABAY_API_KEY` | Your Pixabay key |
+| `UNSPLASH_ACCESS_KEY` | Optional; Unsplash fallback key |
 | `BLOG_ID` | Your Blogger blog ID |
 | `NICHE` | Your niche description (optional; defaults in `config.py`) |
 | `PORTFOLIO_URL` | Your portfolio link (optional; defaults in `config.py`) |
@@ -340,7 +351,8 @@ and `last_published.json`.
 | Blogger 404 | Check `BLOG_ID` |
 | Groq 401 | Check the key |
 | Groq model error | Check `GROQ_MODEL` in `.env` |
-| No image | Check `PIXABAY_API_KEY` or try a different keyword; publishing continues without an image |
+| No image | Check `PIXABAY_API_KEY` (and optional `UNSPLASH_ACCESS_KEY`) or try a different keyword; publishing continues without an image |
+| Images not visible on Blogger | Old posts used expiring `pixabay.com/get/` links. New posts use permanent `cdn.pixabay.com` / `images.unsplash.com` links after the image fix |
 | No matching trending topic | The app automatically tries Google News searches, then Groq |
 | Bad JSON from the AI | The code retries automatically; run again if all attempts fail |
 | Scheduled post did not run | GitHub cron can be delayed or dropped; backups run at 09:30 and 11:00 IST, and you can start it anytime from **Actions > Run workflow** |
