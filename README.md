@@ -348,7 +348,8 @@ not need both.
 1. Push the workflow file.
 2. Open the **Actions** tab.
 3. Select **Blogger Post (Mon/Wed/Fri)**.
-4. Click **Run workflow**.
+4. Click **Run workflow**. For a safe test that does not publish anything,
+   tick **Test run only** (it runs `python main.py --dry-run`).
 
 If the login token stops working later, run `python main.py --auth-only` locally,
 then update the `GOOGLE_REFRESH_TOKEN` (or `TOKEN_JSON`) secret with the new
