@@ -18,6 +18,13 @@ import config
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_TIMEOUT_SECONDS = 120
 
+# Target length is 700-1000 words, but models cannot count words exactly
+# (for example 1011 words was rejected before). Accept a small margin so a
+# nearly perfect post is not thrown away and regenerated.
+MIN_WORDS = 700
+MAX_WORDS = 1000
+WORD_COUNT_MARGIN = 100
+
 _DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 
 SYSTEM_PROMPT = (
@@ -276,8 +283,12 @@ def _validate_post(data: dict) -> list[str]:
             issues.append("html must not contain markdown")
 
         words = _word_count(body)
-        if not 700 <= words <= 1000:
-            issues.append(f"body should be 700-1000 words, found {words}")
+        min_allowed = MIN_WORDS - WORD_COUNT_MARGIN
+        max_allowed = MAX_WORDS + WORD_COUNT_MARGIN
+        if not min_allowed <= words <= max_allowed:
+            issues.append(
+                f"body should be {MIN_WORDS}-{MAX_WORDS} words, found {words}"
+            )
         if "<p" not in body.lower():
             issues.append("html should contain paragraph tags")
 
