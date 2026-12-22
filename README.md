@@ -220,7 +220,8 @@ How the topic finder works:
 The blog is always written in **Roman-script Hinglish**. The prompt and the
 validation in `blog_writer.py` reject Devanagari and require a title, 4-6 H2
 sections, a short FAQ, a conclusion, 3-5 labels, an English image keyword, and
-700-1000 words. The AI is told to use trending news only as inspiration and not
+roughly 700-1000 words (a 100-word margin on both sides is accepted because
+AI models cannot count words exactly). The AI is told to use trending news only as inspiration and not
 to invent facts or statistics.
 
 ---
