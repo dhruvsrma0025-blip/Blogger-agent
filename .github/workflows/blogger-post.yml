@@ -16,6 +16,11 @@ on:
     - cron: "20 5 * * 1,3,5"   # 10:50 IST
     - cron: "50 5 * * 1,3,5"   # 11:20 IST
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Test run only (generate preview, do not publish)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -72,6 +77,11 @@ jobs:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_CX: ${{ secrets.GOOGLE_CX }}
         run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "Dry run requested. Generating a preview only; nothing will be published."
+            python main.py --dry-run
+            exit 0
+          fi
           # One retry covers temporary Groq / network failures. main.py skips
           # the second attempt automatically if the first one already published.
           for attempt in 1 2; do
